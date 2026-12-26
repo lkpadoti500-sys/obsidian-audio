@@ -1,9 +1,9 @@
-# Obsidian Audio v1.0.0 Release APK
+# Obsidian Audio v1.0.1 Release APK
 
-Direct download: [ObsidianAudio-v1.0.0-release.apk](https://github.com/lkpadoti500-sys/obsidian-audio/raw/refs/heads/apk/ObsidianAudio-v1.0.0-release.apk)
+Direct download: [ObsidianAudio-v1.0.1-release.apk](https://github.com/lkpadoti500-sys/obsidian-audio/raw/refs/heads/apk/ObsidianAudio-v1.0.1-release.apk)
 
 - Package: `com.obsidianaudio.player`
-- Version: `1.0.0`
+- Version: `1.0.1` (build 2)
+- Fixes: Critical silent playback bug where `await player.play()` blocked fade-in at volume 0.0
 - Size: `61.2 MB`
-- SHA-256: `da8c7acc3a80cc37ee2a78ed0e3bd8ca085c6438d470e074221500d57de0790b`
-
+- SHA-256: `aa60ddc1a9fff0816acace025d38e510804d031a897a209f18f4d2d1ad811717`
