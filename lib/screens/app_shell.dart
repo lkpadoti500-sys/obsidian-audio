@@ -45,6 +45,16 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final lib = context.watch<LibraryProvider>();
+    final playbackErr = context.select<PlayerProvider, String?>((p) => p.lastPlaybackError);
+    if (playbackErr != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(playbackErr)),
+        );
+        context.read<PlayerProvider>().clearPlaybackError();
+      });
+    }
 
     if (!lib.initialLoadComplete) {
       return const Scaffold(

@@ -34,6 +34,12 @@ class PlayerProvider extends ChangeNotifier {
   bool _sleepEndOfTrack = false;
   bool _sleepFadeEnabled = true;
   int _sleepFadeSeconds = 15;
+  String? _lastPlaybackError;
+  String? get lastPlaybackError => _lastPlaybackError;
+  void clearPlaybackError() {
+    _lastPlaybackError = null;
+    notifyListeners();
+  }
 
   // Play count tracking
   int? _lastCountedTrackId;
@@ -90,6 +96,10 @@ class PlayerProvider extends ChangeNotifier {
 
   void initialize() {
     handler.onQueueOrStateChanged = _schedulePersist;
+    handler.onPlaybackError = (msg) {
+      _lastPlaybackError = msg;
+      notifyListeners();
+    };
     handler.onEndOfTrackSleepTriggered = () {
       _sleepEndOfTrack = false;
       _sleepRemaining = null;

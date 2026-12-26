@@ -31,7 +31,7 @@ class ObsidianAudioHandler extends BaseAudioHandler
   bool _shuffleEnabled = false;
   RepeatModeState _repeatMode = RepeatModeState.off;
   final double _baseVolume = 1.0;
-  bool _isFading = false;
+  int _fadeGeneration = 0;
   bool _endOfTrackSleepArmed = false;
 
   // Callbacks to keep providers synced with Android Auto / notification controls
@@ -40,6 +40,7 @@ class ObsidianAudioHandler extends BaseAudioHandler
   Future<void> Function(int trackId)? onToggleFavoriteRequested;
   void Function()? onQueueOrStateChanged;
   void Function()? onEndOfTrackSleepTriggered;
+  void Function(String message)? onPlaybackError;
 
   // Audio focus settings
   AudioFocusBehavior audioFocusBehavior = AudioFocusBehavior.pause;
@@ -92,9 +93,15 @@ class ObsidianAudioHandler extends BaseAudioHandler
       }
     });
 
-    _playbackEventSub = player.playbackEventStream.listen((event) {
-      _broadcastPlaybackState();
-    });
+    _playbackEventSub = player.playbackEventStream.listen(
+      (event) {
+        _broadcastPlaybackState();
+      },
+      onError: (Object e, StackTrace st) {
+        onPlaybackError?.call('Playback error: $e');
+        _broadcastPlaybackState();
+      },
+    );
 
     _playerStateSub = player.playerStateStream.listen((state) {
       if (state.processingState == ProcessingState.completed) {
@@ -141,7 +148,7 @@ class ObsidianAudioHandler extends BaseAudioHandler
         case AudioInterruptionType.unknown:
           if (player.playing) {
             _interruptedForFocus = true;
-            player.pause();
+            unawaited(player.pause());
           }
           break;
       }
@@ -153,7 +160,8 @@ class ObsidianAudioHandler extends BaseAudioHandler
         case AudioInterruptionType.pause:
           if (_interruptedForFocus) {
             _interruptedForFocus = false;
-            player.play();
+            unawaited(player.setVolume(_baseVolume));
+            unawaited(player.play());
           }
           break;
         case AudioInterruptionType.unknown:
@@ -166,7 +174,8 @@ class ObsidianAudioHandler extends BaseAudioHandler
   Future<void> _handleTrackCompleted() async {
     if (_repeatMode == RepeatModeState.one) {
       await player.seek(Duration.zero);
-      await player.play();
+      await player.setVolume(_baseVolume);
+      unawaited(player.play());
       return;
     }
     if (_currentIndex < _queueTracks.length - 1) {
@@ -256,31 +265,35 @@ class ObsidianAudioHandler extends BaseAudioHandler
     Duration initialPosition = Duration.zero,
     required bool autoPlay,
   }) async {
+    final safeIdx = initialIndex.clamp(0, _queueTracks.length - 1);
     final sources = _queueTracks.map(_trackToAudioSource).toList();
-    final mediaItems = await Future.wait(_queueTracks.map(_trackToMediaItem));
-    queue.add(mediaItems);
+    // Build queue MediaItems synchronously so large libraries start playing immediately.
+    queue.add(_queueTracks.map(_trackToMediaItemSync).toList());
     _queueTracksController.add(List.unmodifiable(_queueTracks));
 
     try {
       await player.setAudioSources(
         sources,
-        initialIndex: initialIndex,
+        initialIndex: safeIdx,
         initialPosition: initialPosition,
         preload: true,
       );
-    } catch (_) {
-      // Fallback for single track if playlist source fails
-      if (_queueTracks.isNotEmpty) {
-        final safe = initialIndex.clamp(0, _queueTracks.length - 1);
+    } catch (e) {
+      // Fallback: retry active track using file:// path if content:// failed on an OEM ROM
+      final active = _queueTracks[safeIdx];
+      try {
         await player.setAudioSource(
-          _trackToAudioSource(_queueTracks[safe]),
+          _trackToAudioSource(active, preferFilePath: true),
           initialPosition: initialPosition,
         );
+      } catch (e2) {
+        onPlaybackError?.call('Could not load "${active.title}": $e2');
+        return;
       }
     }
 
-    _currentIndex = initialIndex.clamp(0, _queueTracks.length - 1);
-    _emitCurrentTrack();
+    _currentIndex = safeIdx;
+    unawaited(_emitCurrentTrack());
     await _applyLoopMode();
     _broadcastPlaybackState();
     onQueueOrStateChanged?.call();
@@ -290,11 +303,36 @@ class ObsidianAudioHandler extends BaseAudioHandler
     }
   }
 
-  AudioSource _trackToAudioSource(Track track) {
-    final uri = track.contentUri.isNotEmpty
-        ? Uri.parse(track.contentUri)
-        : Uri.file(track.filePath);
+  AudioSource _trackToAudioSource(Track track, {bool preferFilePath = false}) {
+    final uri = (preferFilePath && track.filePath.isNotEmpty)
+        ? Uri.file(track.filePath)
+        : (track.contentUri.isNotEmpty
+            ? Uri.parse(track.contentUri)
+            : Uri.file(track.filePath));
     return AudioSource.uri(uri, tag: track.id);
+  }
+
+  MediaItem _trackToMediaItemSync(Track track) {
+    final cached = _artUriCache[track.id];
+    final Uri? artUri = cached ??
+        ((track.artworkPath != null && track.artworkPath!.isNotEmpty)
+            ? Uri.file(track.artworkPath!)
+            : null);
+    return MediaItem(
+      id: track.id.toString(),
+      title: track.title,
+      artist: track.artist,
+      album: track.album,
+      genre: track.genre,
+      duration: track.duration,
+      artUri: artUri,
+      playable: true,
+      extras: {
+        'isFavorite': track.isFavorite,
+        'codec': track.codec,
+        'bitrateKbps': track.bitrateKbps,
+      },
+    );
   }
 
   Future<MediaItem> _trackToMediaItem(Track track) async {
@@ -369,7 +407,7 @@ class ObsidianAudioHandler extends BaseAudioHandler
     _queueTracks.insert(insertIdx, track);
     _originalOrderTracks.add(track);
     await player.insertAudioSource(insertIdx, _trackToAudioSource(track));
-    final items = await Future.wait(_queueTracks.map(_trackToMediaItem));
+    final items = _queueTracks.map(_trackToMediaItemSync).toList();
     queue.add(items);
     _queueTracksController.add(List.unmodifiable(_queueTracks));
     onQueueOrStateChanged?.call();
@@ -384,7 +422,7 @@ class ObsidianAudioHandler extends BaseAudioHandler
     _queueTracks.addAll(tracks);
     _originalOrderTracks.addAll(tracks);
     await player.addAudioSources(tracks.map(_trackToAudioSource).toList());
-    final items = await Future.wait(_queueTracks.map(_trackToMediaItem));
+    final items = _queueTracks.map(_trackToMediaItemSync).toList();
     queue.add(items);
     _queueTracksController.add(List.unmodifiable(_queueTracks));
     onQueueOrStateChanged?.call();
@@ -403,7 +441,7 @@ class ObsidianAudioHandler extends BaseAudioHandler
     } else if (_currentIndex >= _queueTracks.length) {
       _currentIndex = _queueTracks.length - 1;
     }
-    final items = await Future.wait(_queueTracks.map(_trackToMediaItem));
+    final items = _queueTracks.map(_trackToMediaItemSync).toList();
     queue.add(items);
     _queueTracksController.add(List.unmodifiable(_queueTracks));
     await _emitCurrentTrack();
@@ -428,7 +466,7 @@ class ObsidianAudioHandler extends BaseAudioHandler
     } else if (oldIndex > _currentIndex && newIndex <= _currentIndex) {
       _currentIndex++;
     }
-    final items = await Future.wait(_queueTracks.map(_trackToMediaItem));
+    final items = _queueTracks.map(_trackToMediaItemSync).toList();
     queue.add(items);
     _queueTracksController.add(List.unmodifiable(_queueTracks));
     onQueueOrStateChanged?.call();
@@ -542,48 +580,62 @@ class ObsidianAudioHandler extends BaseAudioHandler
 
   @override
   Future<void> play() async {
-    await _audioSession?.setActive(true);
-    if (smoothFadePlayPause && !_isFading) {
-      _isFading = true;
+    final gen = ++_fadeGeneration;
+    try {
+      await _audioSession?.setActive(true);
+    } catch (_) {}
+
+    if (smoothFadePlayPause) {
       await player.setVolume(0.0);
-      await player.play();
+      // In just_audio, play() does not complete until paused/stopped/completed!
+      // NEVER await player.play() before fading volume back up.
+      unawaited(player.play());
+      _broadcastPlaybackState();
+      onQueueOrStateChanged?.call();
+
       const steps = 6;
       for (int i = 1; i <= steps; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 22));
+        if (_fadeGeneration != gen) return;
         await player.setVolume(_baseVolume * (i / steps));
       }
-      _isFading = false;
+      if (_fadeGeneration == gen) {
+        await player.setVolume(_baseVolume);
+      }
     } else {
       await player.setVolume(_baseVolume);
-      await player.play();
+      unawaited(player.play());
+      _broadcastPlaybackState();
+      onQueueOrStateChanged?.call();
     }
-    _broadcastPlaybackState();
-    onQueueOrStateChanged?.call();
   }
 
   @override
   Future<void> pause() async {
-    if (smoothFadePlayPause && player.playing && !_isFading) {
-      _isFading = true;
+    final gen = ++_fadeGeneration;
+    if (smoothFadePlayPause && player.playing) {
       const steps = 5;
       for (int i = steps - 1; i >= 0; i--) {
+        if (_fadeGeneration != gen) return;
         await player.setVolume(_baseVolume * (i / steps));
-        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await Future<void>.delayed(const Duration(milliseconds: 18));
       }
-      await player.pause();
-      await player.setVolume(_baseVolume);
-      _isFading = false;
-    } else {
-      await player.pause();
+      if (_fadeGeneration != gen) return;
     }
+    await player.pause();
+    await player.setVolume(_baseVolume);
     _broadcastPlaybackState();
     onQueueOrStateChanged?.call();
   }
 
   @override
   Future<void> stop() async {
+    _fadeGeneration++;
     await player.stop();
-    await _audioSession?.setActive(false);
+    await player.setVolume(_baseVolume);
+    try {
+      await _audioSession?.setActive(false);
+    } catch (_) {}
     _broadcastPlaybackState();
     await super.stop();
   }
