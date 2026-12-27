@@ -420,7 +420,7 @@ class _LyricsScreenState extends State<LyricsScreen> {
             ),
             const SizedBox(height: 8),
             const Text(
-              'Obsidian Audio automatically checks saved lyrics, sidecar .lrc/.txt files next to your music, and embedded ID3v2 / FLAC / MP4 tags.',
+              'Lk Music automatically checks saved lyrics, sidecar .lrc/.txt files next to your music, and embedded ID3v2 / FLAC / MP4 tags.',
               textAlign: TextAlign.center,
               style: TextStyle(color: AmoledTheme.textSecondary, height: 1.45),
             ),

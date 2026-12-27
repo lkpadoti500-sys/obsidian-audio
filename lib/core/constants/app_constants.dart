@@ -1,8 +1,8 @@
 class AppConstants {
   AppConstants._();
 
-  static const String appName = 'Obsidian Audio';
-  static const String appVersion = '1.0.1';
+  static const String appName = 'Lk Music';
+  static const String appVersion = '1.1.0';
   static const String packageId = 'com.obsidianaudio.player';
 
   // Native MethodChannel & EventChannel names
@@ -13,7 +13,7 @@ class AppConstants {
 
   // AudioService notification channel
   static const String notificationChannelId = 'com.obsidianaudio.player.playback';
-  static const String notificationChannelName = 'Obsidian Audio Playback';
+  static const String notificationChannelName = 'Lk Music Playback';
 
   // Smart playlist virtual IDs
   static const String smartFavoritesId = '__smart_favorites__';

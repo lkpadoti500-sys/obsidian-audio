@@ -44,7 +44,7 @@ class PermissionGateScreen extends StatelessWidget {
               ),
               const SizedBox(height: 30),
               const Text(
-                'Obsidian Audio',
+                'Lk Music',
                 style: TextStyle(
                   fontSize: 28,
                   fontWeight: FontWeight.w800,

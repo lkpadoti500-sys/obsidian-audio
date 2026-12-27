@@ -1,6 +1,6 @@
-# Obsidian Audio
+# Lk Music
 
-A production-ready, **100% offline** Android music player built with **Flutter**, **Dart**, and native **Kotlin** Android audio APIs. Designed around a true pitch-black AMOLED aesthetic (`#000000`), Obsidian Audio requires **zero internet access, zero accounts, zero cloud services, and zero tracking**.
+A production-ready, **100% offline** Android music player built with **Flutter**, **Dart**, and native **Kotlin** Android audio APIs. Designed around a true pitch-black AMOLED aesthetic (`#000000`), Lk Music requires **zero internet access, zero accounts, zero cloud services, and zero tracking**.
 
 ## Key Features
 

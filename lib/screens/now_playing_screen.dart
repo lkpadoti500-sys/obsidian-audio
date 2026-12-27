@@ -6,17 +6,19 @@ import 'package:provider/provider.dart';
 
 import '../core/theme/amoled_theme.dart';
 import '../core/utils/formatters.dart';
+import '../models/app_settings.dart';
 import '../providers/library_provider.dart';
 import '../providers/player_provider.dart';
 import '../providers/settings_provider.dart';
 import '../services/obsidian_audio_handler.dart';
 import '../services/visualizer_service.dart';
+import '../widgets/album_visualizer.dart';
 import '../widgets/artwork_widget.dart';
 import '../widgets/playlist_picker_sheet.dart';
 import '../widgets/queue_sheet.dart';
 import '../widgets/sleep_timer_sheet.dart';
 import '../widgets/track_options_sheet.dart';
-import '../widgets/visualizer_bars.dart';
+import '../widgets/visualizer_sheet.dart';
 import 'album_detail_screen.dart';
 import 'artist_detail_screen.dart';
 import 'equalizer_screen.dart';
@@ -47,6 +49,7 @@ class NowPlayingScreen extends StatefulWidget {
 
 class _NowPlayingScreenState extends State<NowPlayingScreen> {
   double? _dragValueMs;
+  bool _hardwareFftActive = false;
 
   void _showSpeedPitchSheet(BuildContext context) {
     showModalBottomSheet<void>(
@@ -254,7 +257,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
 
                     const Spacer(flex: 2),
 
-                    // Large artwork with swipe-to-skip
+                    // Live album-side visualizer wrapped around album art (swipe art to skip, tap chip to switch style)
                     GestureDetector(
                       onHorizontalDragEnd: (details) {
                         final v = details.primaryVelocity ?? 0;
@@ -266,41 +269,115 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                       },
                       child: LayoutBuilder(
                         builder: (ctx, box) {
-                          final size = (box.maxWidth).clamp(220.0, 340.0);
-                          return Container(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(24),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: accent.withValues(alpha: player.isPlaying ? 0.22 : 0.08),
-                                  blurRadius: 36,
-                                  spreadRadius: -4,
-                                  offset: const Offset(0, 14),
+                          final screenH = MediaQuery.of(ctx).size.height;
+                          final maxOuter = (box.maxWidth)
+                              .clamp(250.0, (screenH * 0.41).clamp(250.0, 348.0));
+                          final artSize = settings.visualizerStyle == VisualizerStyle.off
+                              ? (maxOuter - 12).clamp(200.0, 310.0)
+                              : (maxOuter - 68).clamp(176.0, 268.0);
+                          return Center(
+                            child: AlbumVisualizerFrame(
+                              service: vizService,
+                              audioSessionId: player.audioSessionId,
+                              isPlaying: player.isPlaying,
+                              liveFftEnabled: settings.liveFftVisualizerEnabled,
+                              style: settings.visualizerStyle,
+                              colorTheme: settings.visualizerColorTheme,
+                              accent: accent,
+                              sensitivity: settings.visualizerSensitivity,
+                              glowEnabled: settings.visualizerGlow,
+                              rotateArtwork: settings.rotateAlbumArt,
+                              artworkSize: artSize,
+                              onFftStatusChanged: (active) {
+                                if (mounted && _hardwareFftActive != active) {
+                                  setState(() => _hardwareFftActive = active);
+                                }
+                              },
+                              artwork: Container(
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(
+                                    settings.visualizerStyle.isCircularArtwork
+                                        ? artSize / 2
+                                        : 22,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: accent.withValues(
+                                        alpha: player.isPlaying ? 0.24 : 0.08,
+                                      ),
+                                      blurRadius: 30,
+                                      spreadRadius: -4,
+                                      offset: const Offset(0, 12),
+                                    ),
+                                  ],
                                 ),
-                              ],
-                            ),
-                            child: ArtworkWidget(
-                              artworkPath: track.artworkPath,
-                              size: size,
-                              borderRadius: 24,
-                              accentColor: accent,
-                              heroTag: 'active_artwork',
+                                child: ArtworkWidget(
+                                  artworkPath: track.artworkPath,
+                                  size: artSize,
+                                  borderRadius: settings.visualizerStyle.isCircularArtwork
+                                      ? artSize / 2
+                                      : 22,
+                                  accentColor: accent,
+                                  heroTag: 'active_artwork',
+                                ),
+                              ),
                             ),
                           );
                         },
                       ),
                     ),
 
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 8),
 
-                    // Optional real Android FFT visualizer bars
-                    VisualizerBars(
-                      service: vizService,
-                      audioSessionId: player.audioSessionId,
-                      enabled: settings.liveFftVisualizerEnabled,
-                      isPlaying: player.isPlaying,
-                      color: accent,
-                      height: 30,
+                    // Interactive visualizer style pill (1-tap opens Visualizer Studio)
+                    InkWell(
+                      borderRadius: BorderRadius.circular(20),
+                      onTap: () => VisualizerSheet.show(
+                        context,
+                        hardwareFftActive: _hardwareFftActive,
+                      ),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: AmoledTheme.surface.withValues(alpha: 0.78),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: settings.visualizerStyle != VisualizerStyle.off
+                                ? accent.withValues(alpha: 0.45)
+                                : AmoledTheme.hairline,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: settings.visualizerStyle == VisualizerStyle.off
+                                    ? AmoledTheme.textMuted
+                                    : (_hardwareFftActive && player.isPlaying)
+                                        ? AmoledTheme.success
+                                        : accent,
+                              ),
+                            ),
+                            const SizedBox(width: 7),
+                            Text(
+                              settings.visualizerStyle == VisualizerStyle.off
+                                  ? 'Visualizer Off'
+                                  : '${settings.visualizerStyle.label} • ${settings.visualizerColorTheme.label}',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: AmoledTheme.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                            Icon(Icons.tune_rounded, size: 13, color: accent),
+                          ],
+                        ),
+                      ),
                     ),
 
                     const Spacer(flex: 2),

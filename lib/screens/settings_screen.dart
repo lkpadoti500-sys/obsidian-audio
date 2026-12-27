@@ -9,6 +9,7 @@ import '../models/app_settings.dart';
 import '../providers/library_provider.dart';
 import '../providers/player_provider.dart';
 import '../providers/settings_provider.dart';
+import '../widgets/visualizer_sheet.dart';
 import 'equalizer_screen.dart';
 import 'folder_browser_screen.dart';
 
@@ -288,10 +289,20 @@ class SettingsScreen extends StatelessWidget {
           const SizedBox(height: 18),
           _sectionLabel('Lyrics & Visualizer'),
           _card([
+            ListTile(
+              leading: Icon(Icons.auto_awesome_rounded, color: accent),
+              title: const Text('Visualizer Studio'),
+              subtitle: Text(
+                '${s.visualizerStyle.label} • ${s.visualizerColorTheme.label}',
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => VisualizerSheet.show(context, hardwareFftActive: false),
+            ),
+            const Divider(height: 1, color: AmoledTheme.hairline),
             SwitchListTile(
-              title: const Text('Live FFT Audio Visualizer'),
+              title: const Text('Live Hardware FFT Visualizer'),
               subtitle: const Text(
-                'Uses Android Visualizer API (requests audio permission only when enabled)',
+                'Uses real Android Visualizer spectrum when audio permission is granted',
               ),
               value: s.liveFftVisualizerEnabled,
               onChanged: (v) async {
@@ -302,7 +313,7 @@ class SettingsScreen extends StatelessWidget {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
                           content: Text(
-                            'Android requires RECORD_AUDIO permission to capture live FFT spectrum data.',
+                            'Android requires RECORD_AUDIO permission for live hardware FFT. Beat Sync mode stays active otherwise.',
                           ),
                         ),
                       );
@@ -312,6 +323,18 @@ class SettingsScreen extends StatelessWidget {
                 }
                 await settingsProv.update((cur) => cur.copyWith(liveFftVisualizerEnabled: v));
               },
+            ),
+            SwitchListTile(
+              title: const Text('Visualizer neon glow'),
+              subtitle: const Text('Adds glowing AMOLED bloom around album visualizer'),
+              value: s.visualizerGlow,
+              onChanged: (v) => settingsProv.update((cur) => cur.copyWith(visualizerGlow: v)),
+            ),
+            SwitchListTile(
+              title: const Text('Rotate circular album art'),
+              subtitle: const Text('Spins like vinyl in Radial, Orbit Wave & Pulse Sparks'),
+              value: s.rotateAlbumArt,
+              onChanged: (v) => settingsProv.update((cur) => cur.copyWith(rotateAlbumArt: v)),
             ),
             ListTile(
               title: const Text('Lyrics Font Size'),

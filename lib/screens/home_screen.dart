@@ -54,7 +54,7 @@ class HomeScreen extends StatelessWidget {
                     child: Icon(Icons.graphic_eq_rounded, size: 17, color: accent),
                   ),
                   const SizedBox(width: 10),
-                  const Text('Obsidian Audio'),
+                  const Text('Lk Music'),
                 ],
               ),
               actions: [

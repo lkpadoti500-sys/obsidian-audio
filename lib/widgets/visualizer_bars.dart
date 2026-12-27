@@ -29,7 +29,7 @@ class VisualizerBars extends StatefulWidget {
 }
 
 class _VisualizerBarsState extends State<VisualizerBars> {
-  StreamSubscription<List<double>>? _sub;
+  StreamSubscription<VisualizerFrame>? _sub;
   List<double> _bins = List.filled(24, 0.04);
   bool _active = false;
 
@@ -56,11 +56,15 @@ class _VisualizerBarsState extends State<VisualizerBars> {
         if (!mounted) return;
         if (ok) {
           _active = true;
-          _sub?.cancel();
-          _sub = widget.service.fftStream.listen((bins) {
+          await _sub?.cancel();
+          _sub = widget.service.frameStream.listen((frame) {
             if (!mounted) return;
+            final sampled = List<double>.generate(
+              24,
+              (i) => frame.bins[(i * frame.bins.length ~/ 24) % frame.bins.length],
+            );
             setState(() {
-              _bins = bins;
+              _bins = sampled;
             });
           });
         }
