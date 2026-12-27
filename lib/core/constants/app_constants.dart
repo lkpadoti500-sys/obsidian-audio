@@ -2,7 +2,7 @@ class AppConstants {
   AppConstants._();
 
   static const String appName = 'Lk Music';
-  static const String appVersion = '1.1.0';
+  static const String appVersion = '1.1.1';
   static const String packageId = 'com.obsidianaudio.player';
 
   // Native MethodChannel & EventChannel names
